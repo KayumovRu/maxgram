@@ -1,82 +1,105 @@
-"""
-Модуль для работы с клавиатурами в Max API
-"""
-
-from typing import List, Dict, Any, Union, Optional
+from typing import Dict, List, Union
 
 
+class InlineButton:
+    """
+    Вспомогательный класс для создания кнопок для InlineKeyboard.
+    Позволяет задать все свойства кнопки через конструктор или методы.
+    Объект можно использовать как словарь, передавая его напрямую в InlineKeyboard.
+    """
+
+    def __init__(self, **kwargs: str):
+        """
+        Инициализирует кнопку, принимая любые допустимые именованные параметры.
+        Обязательным является 'text'.
+        """
+        if 'text' not in kwargs:
+            raise ValueError("Для кнопки обязательно должен быть указан 'text'.")
+        # Сохраняем все переданные параметры как словарь
+        self._data: Dict[str, str] = kwargs.copy()
+
+    # --- Методы для установки параметров ---
+    def callback(self, data: str) -> 'InlineButton':
+        self._data["callback"] = data
+        return self
+
+    def url(self, url: str) -> 'InlineButton':
+        self._data["url"] = url
+        return self
+
+    def switch_inline_query(self, query: str = "") -> 'InlineButton':
+        self._data["switch_inline_query"] = query
+        return self
+
+    def switch_inline_query_current_chat(self, query: str = "") -> 'InlineButton':
+        self._data["switch_inline_query_current_chat"] = query
+        return self
+
+    # --- Магические методы для словареобразного поведения ---
+    def __iter__(self):
+        """Позволяет использовать dict(inline_button) или **inline_button."""
+        return iter(self._data)
+
+    def __getitem__(self, key):
+        """Позволяет получить значение по ключу: button['text']"""
+        return self._data[key]
+
+    def keys(self):
+        """Позволяет использовать .keys()."""
+        return self._data.keys()
+
+    def values(self):
+        """Позволяет использовать .values()."""
+        return self._data.values()
+
+    def items(self):
+        """Позволяет использовать .items()."""
+        return self._data.items()
+
+    def get(self, key, default=None):
+        """Позволяет использовать .get()."""
+        return self._data.get(key, default)
+
+    def __str__(self):
+        return f"InlineButton({self._data})"
+
+    def __repr__(self):
+        return self.__str__()
+
+    # --- Метод для получения словаря (остаётся, но не обязателен) ---
+    def to_dict(self) -> Dict[str, str]:
+        """Альтернативное имя для получения словаря, если нужно явно."""
+        return self._data
+
+
+# Обновлённый InlineKeyboard
 class InlineKeyboard:
-    """
-    Класс для удобного создания inline-клавиатур в Max
+    def __init__(self):
+        self.rows: List[List[Dict[str, str]]] = []
 
-    Пример использования:
-    ```python
-    keyboard = InlineKeyboard(
-        [
-            {"text": "Кнопка 1", "callback": "button1"},
-        ],
-        [ 
-            {"text": "Кнопка 2", "callback": "button2"},
-            {"text": "Кнопка 3", "callback": "button3"}
-        ],
-        [
-            {"text": "Открыть ссылку", "url": "https://max.ru"}
-        ]
-    )
-    ```
-    """
+    def add(self, *buttons: Union[Dict[str, str], InlineButton]) -> 'InlineKeyboard':
+        """
+        Добавляет новый ряд кнопок.
+        Принимает словари или объекты InlineButton.
+        """
+        processed_buttons = []
+        for btn in buttons:
+            if isinstance(btn, InlineButton):
+                processed_buttons.append(btn.to_dict()) # Или dict(btn), если реализован __iter__ и __getitem__
+            elif isinstance(btn, dict):
+                processed_buttons.append(btn)
+            else:
+                raise TypeError(f"Кнопка должна быть словарём или объектом InlineButton, получен: {type(btn)}")
 
-    def __init__(self, *rows: List[Dict[str, str]]):
-        """
-        Создает inline-клавиатуру из строк кнопок
+        if processed_buttons:
+            self.rows.append(processed_buttons)
+        return self
 
-        Args:
-            *rows: Списки словарей, описывающих кнопки в каждой строке
-                  Каждая кнопка может содержать следующие параметры:
-                  - text: Текст кнопки
-                  - callback: Данные обратного вызова (тип кнопки будет callback)
-                  - url: URL для кнопки с ссылкой (тип кнопки будет link)
-                  - chat_title: Название чата для создания (тип кнопки будет chat)
-                  - chat_description: Описание чата (опционально, для типа chat)
+    def build(self) -> List[List[Dict[str, str]]]:
         """
-        self.rows = rows
-        
-    def to_attachment(self) -> Dict[str, Any]:
+        Возвращает внутреннюю структуру данных (список рядов кнопок).
         """
-        Преобразует клавиатуру в формат вложения для отправки API
+        return self.rows
 
-        Returns:
-            Словарь с параметрами клавиатуры для отправки в API
-        """
-        buttons = []
-        
-        for row in self.rows:
-            button_row = []
-            
-            for button in row:
-                btn_data = {"text": button["text"]}
-                
-                if "callback" in button:
-                    btn_data["type"] = "callback"
-                    btn_data["payload"] = button["callback"]
-                elif "url" in button:
-                    btn_data["type"] = "link"
-                    btn_data["url"] = button["url"]
-                elif "chat_title" in button:
-                    btn_data["type"] = "chat"
-                    btn_data["chat_title"] = button["chat_title"]
-                    if "chat_description" in button:
-                        btn_data["chat_description"] = button["chat_description"]
-                # Дополнительные типы кнопок можно добавить здесь
-                
-                button_row.append(btn_data)
-            
-            if button_row:
-                buttons.append(button_row)
-        
-        return {
-            "type": "inline_keyboard",
-            "payload": {
-                "buttons": buttons
-            }
-        } 
+    def __repr__(self):
+        return f"InlineKeyboard({self.rows})"
